@@ -37,7 +37,7 @@ touch /var/lib/provision/k8s-attempt
 # otherwise kubeadm picks the address as before. A node on a dual stack LAN
 # would register its IPv4 address, which the rest of an IPv6 cluster can't reach
 node_ip=""
-kubelet_args="[]"
+kubelet_args=""
 if [ "${K8S_SERVICE_CIDR#*:}" != "${K8S_SERVICE_CIDR}" ] || [ -z "$(ip -4 route show default)" ]; then
     dev="$(ip -6 route show default | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')"
     if [ -n "${dev}" ]; then
@@ -53,8 +53,21 @@ if [ "${K8S_SERVICE_CIDR#*:}" != "${K8S_SERVICE_CIDR}" ] || [ -z "$(ip -4 route 
         echo "k8s-node: no default route with a global address" >&2
         exit 1
     fi
-    kubelet_args="[{name: node-ip, value: \"${node_ip}\"}]"
+    kubelet_args="{name: node-ip, value: \"${node_ip}\"}"
 fi
+
+# A node that a provisioner made on demand registers with its provider ID and
+# with taints, K8S_TAINTS holds them as KEY[=VALUE]:EFFECT with commas between
+if [ -n "${K8S_PROVIDER_ID:-}" ]; then
+    kubelet_args="${kubelet_args:+${kubelet_args}, }{name: provider-id, value: \"${K8S_PROVIDER_ID}\"}"
+fi
+taints="$(printf '%s\n' "${K8S_TAINTS:-}" | awk -F, '{
+    for (i = 1; i <= NF; i++) {
+        split($i, t, ":")
+        split(t[1], kv, "=")
+        printf "    - {key: \"%s\", value: \"%s\", effect: \"%s\"}\n", kv[1], kv[2], t[2]
+    }
+}')"
 
 mkdir -p /etc/kubernetes
 if [ "${K8S_ROLE}" = master ]; then
@@ -74,8 +87,11 @@ discovery:
 nodeRegistration:
   name: "$(hostname)"
   ignorePreflightErrors: [Swap]
-  kubeletExtraArgs: ${kubelet_args}
+  kubeletExtraArgs: [${kubelet_args}]
 YAML
+    if [ -n "${taints}" ]; then
+        printf '  taints:\n%s\n' "${taints}" >>/etc/kubernetes/kubeadm-join.yaml
+    fi
     if [ "${K8S_ROLE}" = master ]; then
         printf 'controlPlane:\n  localAPIEndpoint:\n    advertiseAddress: "%s"\n' "${node_ip}" >>/etc/kubernetes/kubeadm-join.yaml
     fi
@@ -96,7 +112,7 @@ localAPIEndpoint:
 nodeRegistration:
   name: "$(hostname)"
   ignorePreflightErrors: [Swap]
-  kubeletExtraArgs: ${kubelet_args}
+  kubeletExtraArgs: [${kubelet_args}]
 ---
 apiVersion: kubeadm.k8s.io/v1beta4
 kind: ClusterConfiguration
