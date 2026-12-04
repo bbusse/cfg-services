@@ -54,11 +54,12 @@ fi
 mkdir -p /etc/containerd
 # zot, a cluster's pull-through cache, is a NodePort and so at every node's
 # localhost:30500, with each registry below its own path. containerd looks a
-# tag up at the registry, as zot never asks again for one it has, and then
-# gets the image from zot. What zot does not have or does not answer for
-# comes from the registry, so a cluster without zot loses nothing. The
-# registries are the ones zot's config has. containerd reads the files for
-# every pull, a change needs no restart
+# tag up at zot too, resolve, and zot asks the registry for it every time,
+# also for one it has. That way zot knows the tag, which its web UI needs to
+# list the image. What zot does not have or does not answer for comes from
+# the registry, so a cluster without zot loses nothing. The registries are
+# the ones zot's config has. containerd reads the files for every pull, a
+# change needs no restart
 mirror=http://localhost:30500
 certs=/etc/containerd/certs.d
 for registry in docker.io ghcr.io quay.io registry.k8s.io data.forgejo.org; do
@@ -71,7 +72,7 @@ for registry in docker.io ghcr.io quay.io registry.k8s.io data.forgejo.org; do
 server = "${server}"
 
 [host."${mirror}/v2/${registry}"]
-  capabilities = ["pull"]
+  capabilities = ["pull", "resolve"]
   override_path = true
   dial_timeout = "2s"
 HOSTS
