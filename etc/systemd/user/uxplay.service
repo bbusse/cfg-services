@@ -1,11 +1,20 @@
 [Unit]
 Description=AirPlay screen mirroring receiver
 PartOf=graphical-session.target
-After=graphical-session.target pipewire.service
+# Ordered against the audio only receiver so its stop finishes before this
+# starts, both at once collide on the AirPlay name
+After=graphical-session.target pipewire.service uxplay-headless.service
+Conflicts=uxplay-headless.service
 
 [Service]
 ExecStart=/usr/bin/uxplay -fs -n %H -nh -vs waylandsink -as "pipewiresink stream-properties=props,node.rate=(string)1/44100,node.latency=(string)4096/44100"
-Restart=on-failure
+# Hand AirPlay back to the audio only receiver once the session is gone,
+# not between restarts. sway-session.target is ordered after its wants, so
+# it is down by the time this stops with the session, graphical-session is
+# not. No block, its start would wait for this stop
+ExecStopPost=-/bin/sh -c 'systemctl --user -q is-active sway-session.target || systemctl --user --no-block start uxplay-headless.service'
+# Always, uxplay exits 0 on some errors, and only a running unit hands back
+Restart=always
 RestartSec=5s
 
 [Install]
