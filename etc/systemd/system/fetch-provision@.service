@@ -7,7 +7,7 @@ Before=systemd-user-sessions.service
 
 [Service]
 Type=oneshot
-TimeoutStartSec=120
+TimeoutStartSec=300
 ExecStart=provisioner fetch %i
 
 [Install]
