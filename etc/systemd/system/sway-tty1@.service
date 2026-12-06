@@ -14,6 +14,9 @@ EnvironmentFile=-/home/%i/.config/environment.d/50-provision.conf
 ExecStart=/usr/bin/sway
 Restart=on-failure
 RestartSec=2
+# The sway config starts the user's sway-session.target, bound to
+# graphical-session.target, stopping that takes the session units down
+ExecStopPost=-/bin/sh -c 'XDG_RUNTIME_DIR=/run/user/$$(id -u) systemctl --user stop graphical-session.target'
 
 [Install]
 WantedBy=graphical.target
